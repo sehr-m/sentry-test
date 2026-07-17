@@ -764,6 +764,14 @@
                     
                     // Before send hook
                     beforeSend(event, hint) {
+                        // Drop synthetic test messages from the Sentry Test Console to avoid noise issues
+                        const testConsoleMessages = [
+                            'Test info message from Sentry Test Console',
+                            'Test warning message from Sentry Test Console',
+                        ];
+                        if (testConsoleMessages.includes(event.message)) {
+                            return null;
+                        }
                         logToConsole('Sending event to Sentry: ' + (event.message || event.exception?.values?.[0]?.value || 'Unknown'), 'info');
                         return event;
                     },
