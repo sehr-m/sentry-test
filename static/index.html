@@ -728,6 +728,7 @@
         
         let sentryInitialized = false;
         let stats = { errors: 0, messages: 0, transactions: 0, backend: 0 };
+        const IGNORED_TEST_INFO_MESSAGE = 'Test info message from Sentry Test Console';
 
         function initSentryWithDsn() {
             const dsn = document.getElementById('dsnInput').value.trim();
@@ -764,7 +765,12 @@
                     
                     // Before send hook
                     beforeSend(event, hint) {
-                        logToConsole('Sending event to Sentry: ' + (event.message || event.exception?.values?.[0]?.value || 'Unknown'), 'info');
+                        const eventMessage = event.message || event.exception?.values?.[0]?.value || 'Unknown';
+                        if (event.level === 'info' && eventMessage === IGNORED_TEST_INFO_MESSAGE) {
+                            logToConsole('Skipping known manual test info message', 'warning');
+                            return null;
+                        }
+                        logToConsole('Sending event to Sentry: ' + eventMessage, 'info');
                         return event;
                     },
                 });
