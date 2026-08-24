@@ -554,7 +554,18 @@ def sensitive_scrubbed():
         "safe_data": "This should appear"
     })
     
-    raise Exception("Error with potentially sensitive data")
+    # The error is the point of this endpoint, but it is expected: capture it as
+    # a handled event so the endpoint can report back instead of returning a 500.
+    try:
+        raise Exception("Error with potentially sensitive data")
+    except Exception as e:
+        event_id = sentry_sdk.capture_exception(e)
+
+    return jsonify({
+        "status": "captured",
+        "event_id": str(event_id),
+        "received_fields": sorted(data.keys())
+    })
 
 
 # =============================================================================
