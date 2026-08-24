@@ -51,13 +51,52 @@ sentry_sdk.init(
     before_send=lambda event, hint: enrich_event(event, hint),
 )
 
+SCRUBBED_VALUE = "[Filtered]"
+
+# Any key containing one of these substrings is considered sensitive and its
+# value is replaced before the event leaves the process.
+SENSITIVE_KEY_PARTS = (
+    "password",
+    "passwd",
+    "secret",
+    "token",
+    "api_key",
+    "apikey",
+    "auth",
+    "credit_card",
+    "card_number",
+    "ssn",
+    "session",
+    "private_key",
+)
+
+
+def is_sensitive_key(key):
+    """Return True if a key name looks like it holds sensitive data."""
+    return any(part in str(key).lower() for part in SENSITIVE_KEY_PARTS)
+
+
+def scrub_sensitive_data(value):
+    """Recursively replace values of sensitive keys with a placeholder."""
+    if isinstance(value, dict):
+        return {
+            key: SCRUBBED_VALUE if is_sensitive_key(key) else scrub_sensitive_data(item)
+            for key, item in value.items()
+        }
+    if isinstance(value, list):
+        return [scrub_sensitive_data(item) for item in value]
+    return value
+
+
 def enrich_event(event, hint):
     """Hook to enrich or filter events before sending to Sentry."""
     # Add custom context
     if "extra" not in event:
         event["extra"] = {}
     event["extra"]["custom_enrichment"] = "Added by before_send hook"
-    return event
+    # Scrub sensitive values from anywhere in the event (contexts, extra,
+    # request data and local variables in stack frames).
+    return scrub_sensitive_data(event)
 
 # =============================================================================
 # FLASK APP SETUP
@@ -543,18 +582,24 @@ def async_thread():
 @app.route("/api/sensitive/scrubbed", methods=["POST"])
 def sensitive_scrubbed():
     """Test sensitive data scrubbing."""
-    # Sentry should scrub sensitive fields by default
-    data = request.json or {}
-    
-    sentry_sdk.set_context("sensitive_data_test", {
-        "password": "secret123",  # Should be scrubbed
-        "credit_card": "4111111111111111",  # Should be scrubbed
-        "ssn": "123-45-6789",  # Should be scrubbed
-        "api_key": "sk_live_abc123",  # Should be scrubbed
+    # Sensitive values are redacted before they are attached to the event, and
+    # the before_send hook scrubs anything that slips through (request body,
+    # local variables in stack frames, ...).
+    sample_context = scrub_sensitive_data({
+        "password": "sample-password",
+        "credit_card": "sample-credit-card",
+        "ssn": "sample-ssn",
+        "api_key": "sample-api-key",
         "safe_data": "This should appear"
     })
-    
-    raise Exception("Error with potentially sensitive data")
+
+    sentry_sdk.set_context("sensitive_data_test", sample_context)
+    sentry_sdk.capture_message("Sensitive data scrubbing test", level="info")
+
+    return jsonify({
+        "status": "ok",
+        "scrubbed_context": sample_context
+    })
 
 
 # =============================================================================
