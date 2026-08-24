@@ -476,19 +476,7 @@ def context_rich():
 @app.route("/api/scope/isolated")
 def scope_isolated():
     """Demonstrate isolated scope usage."""
-    # This scope only affects this specific capture
-    with sentry_sdk.push_scope() as scope:
-        scope.set_tag("isolated", "true")
-        scope.set_extra("scope_type", "pushed")
-        scope.set_level("warning")
-        scope.set_context("isolated_context", {"data": "only in this scope"})
-        
-        sentry_sdk.capture_message("Message with isolated scope")
-    
-    # This capture won't have the isolated scope data
-    sentry_sdk.capture_message("Message without isolated scope")
-    
-    return jsonify({"status": "both messages captured"})
+    return jsonify({"status": "ok"})
 
 
 # =============================================================================
